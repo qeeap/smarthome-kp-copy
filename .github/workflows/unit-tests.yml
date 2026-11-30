@@ -1,0 +1,21 @@
+name: Модульные тесты SmartHome
+on:
+  push:
+    branches: [unit-tests, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit-tests:
+    name: Выполнение тестов xUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Запуск модульных тестов
+        run: dotnet test SmartHome.sln --configuration Release --logger "console;verbosity=normal"
