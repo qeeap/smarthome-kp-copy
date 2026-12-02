@@ -57,10 +57,19 @@ missing_room = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name
 assert "Выберите помещение своего дома." in missing_room
 assert sensor_name not in owner.fetch("/Sensor")
 
-room_name = "Room" + RUN
-owner.submit("/Room/Create", "/Room/Create", Name=room_name, Floor="1", Area="12")
-room_form = owner.fetch("/Sensor/Create")
-room_id = re.search(r'<option value="(\d+)">' + re.escape(room_name) + '</option>', room_form)[1]
+def room(session, name):
+    session.submit("/Room/Create", "/Room/Create", Name=name, Floor="1", Area="12")
+    form = session.fetch("/Sensor/Create")
+    return re.search(r'<option value="(\d+)">' + re.escape(name) + '</option>', form)[1]
+
+
+foreign_room_id = room(other, "ForeignRoom" + RUN)
+foreign_room = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name,
+                            Type="Temperature", Unit="C", RoomId=foreign_room_id)
+assert "Выберите помещение своего дома." in foreign_room
+assert sensor_name not in owner.fetch("/Sensor")
+
+room_id = room(owner, "Room" + RUN)
 page = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C", RoomId=room_id)
 assert sensor_name in page and sensor_name not in other.fetch("/Sensor")
 sensor_id = re.search(r'name="sensorId" value="(\d+)"', page)[1]
@@ -95,7 +104,7 @@ except HTTPError as denied:
 else:
     raise AssertionError("Гость смог переключить устройство после отзыва доступа.")
 
-assert "<strong>Питание:</strong> Выключено" in owner.submit("/Devices", toggle)
+assert "<strong>Питание:</strong> Выключено" in owner.submit("/Devices", toggle, command="Off")
 rule = "Threshold" + RUN
 page = owner.submit("/Scenario/Create", "/Scenario/Create", name=rule, sensorId=sensor_id, op=">",
                     threshold="20", deviceId=lamp_id, commandType="On")
@@ -105,5 +114,6 @@ for value in ["20", "21"]:
     is_on = "<strong>Питание:</strong> Включено" in owner.fetch("/Devices")
     assert is_on == (value == "21")
 assert rule in owner.fetch("/Notification") and rule not in other.fetch("/Notification")
-assert "Автоматизация" in owner.fetch("/Event")
+journal = owner.fetch("/Event")
+assert "Автоматизация" in journal and f"«{sensor_name}» — 21 C" in journal
 print("Проверка пройдена. Доступ владельцев и гостя, отзыв разрешений, переключение устройства, порог датчика, журнал и уведомления работают.")
