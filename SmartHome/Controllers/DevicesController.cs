@@ -109,16 +109,27 @@ namespace SmartHome.Controllers
 
         // POST: Devices/TogglePower/5
         [HttpPost]
-        public async Task<IActionResult> TogglePower(int id)
+        public async Task<IActionResult> TogglePower(int id, string command = "Toggle")
         {
-            int userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier));
+            if (!ModelState.IsValid || command is not ("On" or "Off" or "Toggle"))
+                return BadRequest("Недопустимая команда устройства.");
+
+            int userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var device = await AccessibleDevices().FirstOrDefaultAsync(d => d.Id == id);
             if (device == null) return NotFound();
 
             if (device.Status == DeviceStatus.Active)
             {
-                bool success = device.ApplyCommand("Toggle");
+                bool stateWasOn = device.PowerState;
+                bool success = device.ApplyCommand(command);
+                if (!success)
+                    TempData["DeviceError"] = "Устройство не отвечает на команды.";
+                if (success && stateWasOn == device.PowerState)
+                {
+                    await transaction.CommitAsync();
+                    return RedirectToAction(nameof(Index));
+                }
                 if (success)
                 {
                     _context.EventLogs.Add(new EventLog
@@ -126,12 +137,16 @@ namespace SmartHome.Controllers
                         Timestamp = DateTime.UtcNow,
                         EventType = EventType.Info,
                         Source = "DevicesController",
-                        Description = $"Устройство {device.Name} переключено на {(device.PowerState ? "Вкл" : "Выкл")}",
+                        Description = $"Устройство «{device.Name}»: питание {(device.PowerState ? "включено" : "выключено")}",
                         UserId = userId,
                         DeviceId = device.Id
                     });
                     await _context.SaveChangesAsync();
                 }
+            }
+            else
+            {
+                TempData["DeviceError"] = "Устройство неактивно.";
             }
 
             await transaction.CommitAsync();

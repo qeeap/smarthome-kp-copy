@@ -57,7 +57,7 @@ namespace SmartHome.Controllers
         {
             int ownerId = GetCurrentUserId();
 
-            if (sensor.RoomId.HasValue && !await _context.Rooms.AnyAsync(r => r.Id == sensor.RoomId && r.OwnerId == ownerId))
+            if (!sensor.RoomId.HasValue || !await _context.Rooms.AnyAsync(r => r.Id == sensor.RoomId && r.OwnerId == ownerId))
                 ModelState.AddModelError("RoomId", "Выберите помещение своего дома.");
 
             if (ModelState.IsValid)
@@ -194,7 +194,8 @@ namespace SmartHome.Controllers
                                     Timestamp = DateTime.UtcNow,
                                     EventType = EventType.Alert,
                                     Source = "ScenarioEngine",
-                                    Description = $"Сработал сценарий '{scenario.Name}': устройство '{device.Name}' переведено в {action.Type}",
+                                    Description = $"Сценарий «{scenario.Name}»: датчик «{sensor.Name}» — {value.Value} {sensor.Unit}. Питание устройства «{device.Name}» {(device.PowerState ? "включено" : "выключено")}.",
+                                    SensorId = sensor.Id,
                                     UserId = ownerId,
                                     DeviceId = device.Id,
                                     ScenarioId = scenario.Id
@@ -205,7 +206,7 @@ namespace SmartHome.Controllers
                                 {
                                     UserId = ownerId,
                                     Subject = "Сработал сценарий",
-                                    Text = $"Сценарий '{scenario.Name}' выполнен. Устройство '{device.Name}' -> {action.Type}.",
+                                    Text = $"Сценарий «{scenario.Name}» выполнен. Питание устройства «{device.Name}» {(device.PowerState ? "включено" : "выключено")}.",
                                     IsRead = false,
                                     IsSent = true,
                                     CreatedAt = DateTime.UtcNow,

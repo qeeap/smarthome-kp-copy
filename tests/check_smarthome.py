@@ -53,7 +53,15 @@ second_lamp = "Second" + RUN
 second_id = device(other, second_lamp)
 assert lamp not in other.fetch("/Devices")
 sensor_name = "Temperature" + RUN
-page = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C")
+missing_room = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C")
+assert "Выберите помещение своего дома." in missing_room
+assert sensor_name not in owner.fetch("/Sensor")
+
+room_name = "Room" + RUN
+owner.submit("/Room/Create", "/Room/Create", Name=room_name, Floor="1", Area="12")
+room_form = owner.fetch("/Sensor/Create")
+room_id = re.search(r'<option value="(\d+)">' + re.escape(room_name) + '</option>', room_form)[1]
+page = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C", RoomId=room_id)
 assert sensor_name in page and sensor_name not in other.fetch("/Sensor")
 sensor_id = re.search(r'name="sensorId" value="(\d+)"', page)[1]
 page = owner.submit("/GuestPermission/CreateGuest", "/GuestPermission/CreateGuest", **account("guest"))
@@ -73,27 +81,29 @@ assert lamp in guest.fetch("/Devices") and second_lamp not in guest.fetch("/Devi
 def revoke(permission):
     owner.submit("/GuestPermission", "/GuestPermission/Revoke/" + permission)
 revoke(grants[0])
-assert "⏻ Включено" in guest.submit("/Devices", toggle)
+assert "<strong>Питание:</strong> Включено" in guest.submit("/Devices", toggle, command="On")
+assert "<strong>Питание:</strong> Включено" in guest.submit("/Devices", toggle, command="On")
 assert lamp in owner.fetch("/Event") and lamp not in other.fetch("/Event")
+assert ("guest" + RUN) in owner.fetch("/Event")
 assert lamp not in owner.fetch("/Event?from=2000-01-01&to=2000-01-02")
 revoke(grants[1])
 assert lamp not in guest.fetch("/Devices")
 try:
-    guest.submit("/Devices", toggle)
+    guest.submit("/Devices", toggle, command="On")
 except HTTPError as denied:
     assert denied.code == 404
 else:
     raise AssertionError("Гость смог переключить устройство после отзыва доступа.")
 
-assert "⏻ Выключено" in owner.submit("/Devices", toggle)
+assert "<strong>Питание:</strong> Выключено" in owner.submit("/Devices", toggle)
 rule = "Threshold" + RUN
 page = owner.submit("/Scenario/Create", "/Scenario/Create", name=rule, sensorId=sensor_id, op=">",
                     threshold="20", deviceId=lamp_id, commandType="On")
 assert rule in page
 for value in ["20", "21"]:
     owner.submit("/Sensor", "/Sensor/SimulateReading", sensorId=sensor_id, value=value)
-    is_on = "⏻ Включено" in owner.fetch("/Devices")
+    is_on = "<strong>Питание:</strong> Включено" in owner.fetch("/Devices")
     assert is_on == (value == "21")
 assert rule in owner.fetch("/Notification") and rule not in other.fetch("/Notification")
-assert "ScenarioEngine" in owner.fetch("/Event")
+assert "Автоматизация" in owner.fetch("/Event")
 print("Проверка пройдена. Доступ владельцев и гостя, отзыв разрешений, переключение устройства, порог датчика, журнал и уведомления работают.")
