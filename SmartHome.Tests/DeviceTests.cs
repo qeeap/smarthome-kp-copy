@@ -53,6 +53,18 @@ public class DeviceTests
         Assert.False(device.PowerState);
     }
 
+    [Fact(DisplayName = "Устройство, снятое с учёта, отклоняет команду включения")]
+    public void ApplyCommand_DecommissionedDevice_RejectsOnCommand()
+    {
+        var device = CreateDevice();
+        device.Decommission();
+
+        var result = device.ApplyCommand("On");
+
+        Assert.False(result);
+        Assert.False(device.PowerState);
+    }
+
     private static Device CreateDevice()
     {
         return new Device
