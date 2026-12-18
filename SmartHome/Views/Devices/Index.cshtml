@@ -66,6 +66,10 @@ else
                                 @(device.PowerState ? "Выключить" : "Включить")
                             </button>
                         </form>
+                        @if (User.IsInRole("Owner"))
+                        {
+                            <a asp-action="Edit" asp-route-id="@device.Id" class="btn btn-outline-secondary w-100 mt-2">Изменить</a>
+                        }
                         @if (!canControl)
                         {
                             <small class="text-muted mt-2">Управление сейчас недоступно.</small>

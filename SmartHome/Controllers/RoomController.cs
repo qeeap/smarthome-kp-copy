@@ -53,10 +53,12 @@ namespace SmartHome.Controllers
 
             // Убираем OwnerId из валидации, так как мы задаем его вручную
             ModelState.Remove("OwnerId");
+            ValidateRoom(room);
 
             if (ModelState.IsValid)
             {
                 room.OwnerId = ownerId;
+                room.Name = room.Name.Trim();
                 _context.Add(room);
                 await _context.SaveChangesAsync();
 
@@ -98,6 +100,7 @@ namespace SmartHome.Controllers
 
             int ownerId = GetCurrentUserId();
             ModelState.Remove("OwnerId");
+            ValidateRoom(room);
 
             if (ModelState.IsValid)
             {
@@ -108,7 +111,7 @@ namespace SmartHome.Controllers
                     if (existingRoom == null) return NotFound();
 
                     // Вызываем метод из модели для смены имени
-                    existingRoom.Rename(room.Name);
+                    existingRoom.Rename(room.Name.Trim());
                     existingRoom.Floor = room.Floor;
                     existingRoom.Area = room.Area;
 
@@ -175,6 +178,16 @@ namespace SmartHome.Controllers
                 await _context.SaveChangesAsync();
             }
             return RedirectToAction(nameof(Index));
+        }
+
+        private void ValidateRoom(Room room)
+        {
+            if (string.IsNullOrWhiteSpace(room.Name) || room.Name.Trim().Length is < 2 or > 100 ||
+                !room.Name.Any(char.IsLetterOrDigit))
+                ModelState.AddModelError(nameof(room.Name), "Введите название помещения от 2 до 100 символов.");
+
+            if (!double.IsFinite(room.Area) || room.Area <= 0)
+                ModelState.AddModelError(nameof(room.Area), "Площадь должна быть больше нуля.");
         }
 
         private bool RoomExists(int id)

@@ -80,6 +80,8 @@ else
                             }
                         </ul>
 
+                        <a asp-action="Edit" asp-route-id="@sensor.Id" class="btn btn-outline-secondary w-100 mb-2">Изменить</a>
+
                         <!-- Кнопка вкл/выкл -->
                         <form asp-action="ToggleActive" asp-route-id="@sensor.Id" method="post" class="mt-auto mb-3">
                             <button type="submit" class="btn btn-sm @(sensor.IsActive ? "btn-outline-danger" : "btn-outline-success") w-100">

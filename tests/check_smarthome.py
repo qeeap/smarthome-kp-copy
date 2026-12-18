@@ -11,7 +11,7 @@ from uuid import uuid4
 
 ROOT = sys.argv[1].rstrip("/")
 RUN = uuid4().hex[:12]
-PASSWORD = uuid4().hex
+PASSWORD = "Test1" + uuid4().hex
 
 
 class Session:
@@ -32,17 +32,27 @@ class Session:
 
 
 def account(name):
-    return dict(Login=name + RUN, Password=PASSWORD, FullName=name, Email=name + RUN + "@example.test")
+    return dict(Login=name + RUN, Password=PASSWORD, FullName=name + " Test", Email=name + RUN + "@example.test")
 
 
 def device(session, name):
-    page = session.submit("/Devices/Create", "/Devices/Create", Name=name, Type="Light", Model="Test")
+    page = session.submit("/Devices/Create", "/Devices/Create", Name=name, Type="Освещение", Model="Test")
     assert name in page
     return re.search(r'/Devices/TogglePower/(\d+)', page)[1]
 
 
 owner, other, guest = Session(), Session(), Session()
 assert "Login" in owner.fetch("/") or "/Account/Login" in owner.location
+invalid_account = account("invalid")
+invalid_account.update(Login="??", Password="123", Email="bad-email", FullName="123")
+page = owner.submit("/Account/Register", "/Account/Register", **invalid_account)
+assert urlparse(owner.location).path == "/Account/Register"
+assert "Логин должен содержать от 3 до 32 символов." in page
+assert "Пароль должен содержать от 8 до 128 символов." in page
+invalid_name = account("invalid")
+invalid_name["FullName"] = "123"
+page = owner.submit("/Account/Register", "/Account/Register", **invalid_name)
+assert "Укажите фамилию и имя буквами." in page
 for session, name in [(owner, "owner"), (other, "other")]:
     page = session.submit("/Account/Register", "/Account/Register", **account(name))
     assert "Мои устройства" in page
@@ -73,6 +83,34 @@ room_id = room(owner, "Room" + RUN)
 page = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C", RoomId=room_id)
 assert sensor_name in page and sensor_name not in other.fetch("/Sensor")
 sensor_id = re.search(r'name="sensorId" value="(\d+)"', page)[1]
+# Сохранение помещения через обе формы редактирования.
+new_room_id = room(owner, "NewRoom" + RUN)
+device_edit = "/Devices/Edit/" + lamp_id
+sensor_edit = "/Sensor/Edit/" + sensor_id
+assert device_edit in owner.fetch("/Devices")
+assert sensor_edit in owner.fetch("/Sensor")
+
+page = owner.submit(device_edit, device_edit, Name=lamp, Type="Неверный тип",
+                    Model="Test", RoomId=new_room_id)
+assert "Выберите тип устройства из списка." in page
+page = owner.submit(device_edit, device_edit, Name=lamp, Type="Освещение",
+                    Model="Новая модель", RoomId=new_room_id)
+assert "NewRoom" + RUN in page and "Новая модель" in page
+
+page = owner.submit(sensor_edit, sensor_edit, Name=sensor_name, Type="Temperature",
+                    Unit="C", RoomId=foreign_room_id)
+assert "Выберите помещение своего дома." in page
+page = owner.submit(sensor_edit, sensor_edit, Name=sensor_name, Type="Temperature",
+                    Unit="C", RoomId=new_room_id)
+assert "NewRoom" + RUN in page and sensor_name in page
+for foreign_page in [device_edit, sensor_edit]:
+    try:
+        other.fetch(foreign_page)
+    except HTTPError as err:
+        assert err.code == 404
+    else:
+        raise AssertionError("Открылась форма редактирования чужого оборудования.")
+
 page = owner.submit("/GuestPermission/CreateGuest", "/GuestPermission/CreateGuest", **account("guest"))
 guest_id = parse_qs(urlparse(owner.location).query)["guestId"][0]
 future = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")
