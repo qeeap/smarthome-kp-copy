@@ -1,6 +1,8 @@
-﻿@model SmartHome.Domain.Entities.Sensor
+@model SmartHome.Models.SensorFormModel
 @{
-    ViewData["Title"] = "Добавить датчик";
+    var editId = ViewData["EditId"] as int?;
+    var formAction = editId.HasValue ? "Edit" : "Create";
+    ViewData["Title"] = editId.HasValue ? "Изменить датчик" : "Добавить датчик";
     var hasRooms = ((Microsoft.AspNetCore.Mvc.Rendering.SelectList)ViewBag.Rooms).Any();
 }
 
@@ -8,7 +10,7 @@
     <div class="col-md-6">
         <div class="card shadow">
             <div class="card-header bg-primary text-white">
-                <h4 class="mb-0">Новый датчик</h4>
+                <h4 class="mb-0">@ViewData["Title"]</h4>
             </div>
             <div class="card-body">
                 @if (!hasRooms)
@@ -17,7 +19,7 @@
                         Сначала <a asp-controller="Room" asp-action="Create">добавьте помещение</a>, в котором установлен датчик.
                     </div>
                 }
-                <form asp-action="Create" method="post">
+                <form asp-action="@formAction" asp-route-id="@editId" method="post">
                     <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
 
                     <div class="mb-3">

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartHome.Data;
 using SmartHome.Domain.Entities;
 using SmartHome.Domain.Enums;
+using SmartHome.Models;
 
 namespace SmartHome.Controllers
 {
@@ -46,65 +47,130 @@ namespace SmartHome.Controllers
                 """);
         }
 
-        // GET: Devices/Create
+        [HttpGet]
         [Authorize(Roles = "Owner")]
         public async Task<IActionResult> Create()
         {
-            int ownerId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier));
-
-            ViewBag.Rooms = new SelectList(
-                await _context.Rooms.Where(r => r.OwnerId == ownerId).ToListAsync(),
-                "Id", "Name");
-
+            await LoadDeviceFormAsync(GetCurrentOwnerId());
             return View();
         }
 
-        // POST: Devices/Create
         [HttpPost]
         [Authorize(Roles = "Owner")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([Bind("Name,Type,Model,RoomId")] Device device)
+        public async Task<IActionResult> Create(DeviceFormModel form)
         {
-            int ownerId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier));
-
-            ModelState.Remove("OwnerId");
-            ModelState.Remove("CreatedAt");
-            ModelState.Remove("UpdateAt");
-
-            if (device.RoomId.HasValue && !await _context.Rooms.AnyAsync(r => r.Id == device.RoomId && r.OwnerId == ownerId))
-                ModelState.AddModelError("RoomId", "Выберите помещение своего дома.");
-
-            if (ModelState.IsValid)
+            int ownerId = GetCurrentOwnerId();
+            await ValidateDeviceFormAsync(form, ownerId);
+            if (!ModelState.IsValid)
             {
-                device.OwnerId = ownerId;
-                device.CreatedAt = DateTime.UtcNow;
-                device.UpdateAt = DateTime.UtcNow;
-                device.Status = DeviceStatus.Active;
-                device.IsOnline = true;
-                device.PowerState = false;
-
-                _context.Add(device);
-                await _context.SaveChangesAsync();
-
-                _context.EventLogs.Add(new EventLog
-                {
-                    Timestamp = DateTime.UtcNow,
-                    EventType = EventType.Info,
-                    Source = "DevicesController",
-                    Description = $"Добавлено новое устройство: {device.Name}",
-                    UserId = ownerId,
-                    DeviceId = device.Id
-                });
-                await _context.SaveChangesAsync();
-
-                return RedirectToAction(nameof(Index));
+                await LoadDeviceFormAsync(ownerId, form.RoomId);
+                return View(form);
             }
 
-            ViewBag.Rooms = new SelectList(
-                await _context.Rooms.Where(r => r.OwnerId == ownerId).ToListAsync(),
-                "Id", "Name", device.RoomId);
+            var device = new Device
+            {
+                Name = form.Name.Trim(),
+                Type = form.Type,
+                Model = form.Model.Trim(),
+                RoomId = form.RoomId,
+                OwnerId = ownerId,
+                Status = DeviceStatus.Active,
+                IsOnline = true
+            };
+            _context.Devices.Add(device);
+            await _context.SaveChangesAsync();
 
-            return View(device);
+            _context.EventLogs.Add(new EventLog
+            {
+                EventType = EventType.Info,
+                Source = nameof(DevicesController),
+                Description = $"Добавлено новое устройство: {device.Name}",
+                UserId = ownerId,
+                DeviceId = device.Id
+            });
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpGet]
+        [Authorize(Roles = "Owner")]
+        public async Task<IActionResult> Edit(int id)
+        {
+            int ownerId = GetCurrentOwnerId();
+            var device = await AccessibleDevices().AsNoTracking().FirstOrDefaultAsync(d => d.Id == id);
+            if (device == null) return NotFound();
+
+            await LoadDeviceFormAsync(ownerId, device.RoomId, device.Type);
+            ViewData["EditId"] = id;
+            return View(nameof(Create), new DeviceFormModel
+            {
+                Name = device.Name,
+                Type = device.Type,
+                Model = device.Model,
+                RoomId = device.RoomId
+            });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Owner")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(int id, DeviceFormModel form)
+        {
+            int ownerId = GetCurrentOwnerId();
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var device = await AccessibleDevices().FirstOrDefaultAsync(d => d.Id == id);
+            if (device == null) return NotFound();
+
+            await ValidateDeviceFormAsync(form, ownerId, device.Type);
+            if (!ModelState.IsValid)
+            {
+                await LoadDeviceFormAsync(ownerId, form.RoomId, device.Type);
+                ViewData["EditId"] = id;
+                return View(nameof(Create), form);
+            }
+
+            device.Name = form.Name.Trim();
+            device.Type = form.Type;
+            device.Model = form.Model.Trim();
+            device.RoomId = form.RoomId;
+            device.UpdateAt = DateTime.UtcNow;
+            _context.EventLogs.Add(new EventLog
+            {
+                EventType = EventType.Info,
+                Source = nameof(DevicesController),
+                Description = $"Изменено устройство: {device.Name}",
+                UserId = ownerId,
+                DeviceId = device.Id
+            });
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        private int GetCurrentOwnerId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+        private async Task ValidateDeviceFormAsync(DeviceFormModel form, int ownerId, string? savedType = null)
+        {
+            if (!string.IsNullOrWhiteSpace(form.Name) && (form.Name.Trim().Length < 2 || !form.Name.Any(char.IsLetterOrDigit)))
+                ModelState.AddModelError(nameof(form.Name), "Название должно содержать от двух символов, включая букву или цифру.");
+
+            if (!string.IsNullOrWhiteSpace(form.Type) && form.Type != savedType && !DeviceFormModel.Types.Contains(form.Type))
+                ModelState.AddModelError(nameof(form.Type), "Выберите тип устройства из списка.");
+
+            if (form.RoomId.HasValue && !await _context.Rooms.AnyAsync(r => r.Id == form.RoomId && r.OwnerId == ownerId))
+                ModelState.AddModelError(nameof(form.RoomId), "Выберите помещение своего дома.");
+        }
+
+        private async Task LoadDeviceFormAsync(int ownerId, int? roomId = null, string? savedType = null)
+        {
+            ViewBag.Rooms = new SelectList(
+                await _context.Rooms.Where(r => r.OwnerId == ownerId).OrderBy(r => r.Name).ToListAsync(),
+                "Id", "Name", roomId);
+            var types = DeviceFormModel.Types.ToList();
+            if (!string.IsNullOrWhiteSpace(savedType) && !types.Contains(savedType))
+                types.Add(savedType);
+            ViewBag.DeviceTypes = new SelectList(types);
         }
 
         // POST: Devices/TogglePower/5

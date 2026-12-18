@@ -15,18 +15,20 @@
 
                     <div class="mb-3">
                         <label asp-for="Login" class="form-label">Логин</label>
-                        <input asp-for="Login" class="form-control" placeholder="Введите логин" />
+                        <input asp-for="Login" class="form-control" placeholder="Введите логин" autocomplete="username" />
+                        <div class="form-text">От 3 до 32 символов. Латинские буквы, цифры, точка, дефис и подчёркивание.</div>
                         <span asp-validation-for="Login" class="text-danger"></span>
                     </div>
 
                     <div class="mb-3">
                         <label asp-for="Password" class="form-label">Пароль</label>
-                        <input asp-for="Password" class="form-control" type="password" placeholder="Введите пароль" />
+                        <input asp-for="Password" class="form-control" type="password" placeholder="Введите пароль" autocomplete="new-password" />
+                        <div class="form-text">От 8 символов. Добавьте хотя бы одну букву и одну цифру.</div>
                         <span asp-validation-for="Password" class="text-danger"></span>
                     </div>
 
                     <div class="mb-3">
-                        <label asp-for="Email" class="form-label">Email</label>
+                        <label asp-for="Email" class="form-label">Электронная почта</label>
                         <input asp-for="Email" class="form-control" type="email" placeholder="example@mail.com" />
                         <span asp-validation-for="Email" class="text-danger"></span>
                     </div>
