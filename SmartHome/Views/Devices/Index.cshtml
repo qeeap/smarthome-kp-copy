@@ -4,11 +4,14 @@
     ViewData["Title"] = title;
 }
 
-<div class="d-flex justify-content-between align-items-center mt-4 mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-3">
     <h2>@title</h2>
     @if (User.IsInRole("Owner"))
     {
-        <a asp-action="Create" class="btn btn-primary">+ Добавить устройство</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Archive" class="btn btn-outline-secondary">Архив устройств</a>
+            <a asp-action="Create" class="btn btn-primary">+ Добавить устройство</a>
+        </div>
     }
 </div>
 

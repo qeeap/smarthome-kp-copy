@@ -125,4 +125,19 @@ for value in ["20", "21"]:
 assert rule in owner.fetch("/Notification") and rule not in other.fetch("/Notification")
 journal = owner.fetch("/Event")
 assert "Автоматизация" in journal and f"«{sensor_name}» — 21 C" in journal
-print("Проверка пройдена. Доступ владельцев и гостя, отзыв разрешений, переключение устройства, порог датчика, журнал и уведомления работают.")
+archive = "/Devices/Archive"
+assert archive in owner.fetch("/Devices")
+assert archive not in guest.fetch("/Devices")
+guest.fetch(archive)
+assert urlparse(guest.location).path == "/Account/AccessDenied"
+
+assert second_lamp not in owner.fetch(archive)
+owner.submit(archive, "/Devices/Decommission", id=second_id, returnToArchive="true")
+assert second_lamp in other.fetch("/Devices")
+
+page = owner.submit(archive, "/Devices/Decommission", id=lamp_id, returnToArchive="true")
+assert urlparse(owner.location).path == archive and lamp in page
+assert "Снято с учёта" in page and second_lamp not in page
+assert lamp not in owner.fetch("/Devices") and lamp not in other.fetch(archive)
+assert f"Устройство «{lamp}» снято с учёта" in owner.fetch("/Event")
+print("Проверка пройдена. Подтверждены управление, гостевой доступ, автоматизация, журнал и архив.")
