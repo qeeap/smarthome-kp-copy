@@ -153,32 +153,53 @@ namespace SmartHome.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        [HttpGet]
+        [Authorize(Roles = "Owner")]
+        public async Task<IActionResult> Archive()
+        {
+            int ownerId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var devices = await _context.Devices.AsNoTracking()
+                .Where(d => d.OwnerId == ownerId)
+                .Include(d => d.Room)
+                .OrderBy(d => d.Name)
+                .ThenBy(d => d.Id)
+                .ToListAsync();
+
+            ViewBag.ArchiveCandidates = new SelectList(
+                devices.Where(d => d.Status != DeviceStatus.Decommissioned)
+                    .Select(d => new { d.Id, Label = d.Room == null ? d.Name : $"{d.Name} — {d.Room.Name}" }),
+                "Id", "Label");
+
+            return View(devices.Where(d => d.Status == DeviceStatus.Decommissioned).ToList());
+        }
+
         // POST: Devices/Decommission/5
         [HttpPost]
         [Authorize(Roles = "Owner")]
-        public async Task<IActionResult> Decommission(int id)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Decommission(int id, bool returnToArchive = false)
         {
-            int ownerId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier));
+            int ownerId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var device = await _context.Devices.FirstOrDefaultAsync(d => d.Id == id && d.OwnerId == ownerId);
 
-            if (device != null)
+            if (device != null && device.Status != DeviceStatus.Decommissioned)
             {
                 device.Decommission();
-                await _context.SaveChangesAsync();
-
                 _context.EventLogs.Add(new EventLog
                 {
                     Timestamp = DateTime.UtcNow,
                     EventType = EventType.Warning,
                     Source = "DevicesController",
-                    Description = $"Устройство {device.Name} снято с учета",
+                    Description = $"Устройство «{device.Name}» снято с учёта",
                     UserId = ownerId,
                     DeviceId = device.Id
                 });
                 await _context.SaveChangesAsync();
             }
 
-            return RedirectToAction(nameof(Index));
+            await transaction.CommitAsync();
+            return RedirectToAction(returnToArchive ? nameof(Archive) : nameof(Index));
         }
     }
 }
