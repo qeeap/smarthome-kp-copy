@@ -87,6 +87,15 @@ assert len(grants) == 2
 guest.submit("/Account/Login", "/Account/Login", Login="guest"+RUN, Password=PASSWORD)
 toggle = "/Devices/TogglePower/" + lamp_id
 assert lamp in guest.fetch("/Devices") and second_lamp not in guest.fetch("/Devices")
+
+# Ссылка остаётся видимой при переходе из списка устройств в уведомления.
+for session, label in [(owner, "Мои устройства"), (guest, "Доступные устройства")]:
+    notifications = session.fetch("/Notification")
+    match = re.search(r'<a\b[^>]*id="devices-quick-link"[^>]*>(.*?)</a>', notifications, re.S)
+    assert match and match[1].strip() == label
+    href = re.search(r'href="([^"]+)"', match[0])
+    assert href and lamp in session.fetch(href[1])
+
 def revoke(permission):
     owner.submit("/GuestPermission", "/GuestPermission/Revoke/" + permission)
 revoke(grants[0])
