@@ -34,6 +34,10 @@ public class EventController(ApplicationDbContext context) : Controller
             var end = to.Value.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc);
             events = events.Where(e => e.Timestamp <= end);
         }
-        return View(await events.OrderByDescending(e => e.Timestamp).ThenByDescending(e => e.Id).ToListAsync());
+        var entries = await events.OrderByDescending(e => e.Timestamp).ThenByDescending(e => e.Id).ToListAsync();
+        var actorIds = entries.Where(e => e.UserId.HasValue).Select(e => e.UserId!.Value).Distinct().ToArray();
+        ViewBag.ActorNames = await context.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.Login);
+        return View(entries);
     }
 }

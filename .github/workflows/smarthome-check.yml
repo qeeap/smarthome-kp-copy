@@ -1,7 +1,7 @@
 name: Проверка умного дома
 on:
   push:
-    branches: [доступ-и-сценарии]
+    branches: [доступ-и-сценарии, feature/interface-polish]
   pull_request:
     branches: [feature/guest-creation]
   workflow_dispatch:

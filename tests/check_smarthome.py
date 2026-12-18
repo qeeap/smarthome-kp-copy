@@ -53,7 +53,24 @@ second_lamp = "Second" + RUN
 second_id = device(other, second_lamp)
 assert lamp not in other.fetch("/Devices")
 sensor_name = "Temperature" + RUN
-page = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C")
+missing_room = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C")
+assert "Выберите помещение своего дома." in missing_room
+assert sensor_name not in owner.fetch("/Sensor")
+
+def room(session, name):
+    session.submit("/Room/Create", "/Room/Create", Name=name, Floor="1", Area="12")
+    form = session.fetch("/Sensor/Create")
+    return re.search(r'<option value="(\d+)">' + re.escape(name) + '</option>', form)[1]
+
+
+foreign_room_id = room(other, "ForeignRoom" + RUN)
+foreign_room = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name,
+                            Type="Temperature", Unit="C", RoomId=foreign_room_id)
+assert "Выберите помещение своего дома." in foreign_room
+assert sensor_name not in owner.fetch("/Sensor")
+
+room_id = room(owner, "Room" + RUN)
+page = owner.submit("/Sensor/Create", "/Sensor/Create", Name=sensor_name, Type="Temperature", Unit="C", RoomId=room_id)
 assert sensor_name in page and sensor_name not in other.fetch("/Sensor")
 sensor_id = re.search(r'name="sensorId" value="(\d+)"', page)[1]
 page = owner.submit("/GuestPermission/CreateGuest", "/GuestPermission/CreateGuest", **account("guest"))
@@ -70,30 +87,42 @@ assert len(grants) == 2
 guest.submit("/Account/Login", "/Account/Login", Login="guest"+RUN, Password=PASSWORD)
 toggle = "/Devices/TogglePower/" + lamp_id
 assert lamp in guest.fetch("/Devices") and second_lamp not in guest.fetch("/Devices")
+
+# Ссылка остаётся видимой при переходе из списка устройств в уведомления.
+for session, label in [(owner, "Мои устройства"), (guest, "Доступные устройства")]:
+    notifications = session.fetch("/Notification")
+    match = re.search(r'<a\b[^>]*id="devices-quick-link"[^>]*>(.*?)</a>', notifications, re.S)
+    assert match and match[1].strip() == label
+    href = re.search(r'href="([^"]+)"', match[0])
+    assert href and lamp in session.fetch(href[1])
+
 def revoke(permission):
     owner.submit("/GuestPermission", "/GuestPermission/Revoke/" + permission)
 revoke(grants[0])
-assert "⏻ Включено" in guest.submit("/Devices", toggle)
+assert "<strong>Питание:</strong> Включено" in guest.submit("/Devices", toggle, command="On")
+assert "<strong>Питание:</strong> Включено" in guest.submit("/Devices", toggle, command="On")
 assert lamp in owner.fetch("/Event") and lamp not in other.fetch("/Event")
+assert ("guest" + RUN) in owner.fetch("/Event")
 assert lamp not in owner.fetch("/Event?from=2000-01-01&to=2000-01-02")
 revoke(grants[1])
 assert lamp not in guest.fetch("/Devices")
 try:
-    guest.submit("/Devices", toggle)
+    guest.submit("/Devices", toggle, command="On")
 except HTTPError as denied:
     assert denied.code == 404
 else:
     raise AssertionError("Гость смог переключить устройство после отзыва доступа.")
 
-assert "⏻ Выключено" in owner.submit("/Devices", toggle)
+assert "<strong>Питание:</strong> Выключено" in owner.submit("/Devices", toggle, command="Off")
 rule = "Threshold" + RUN
 page = owner.submit("/Scenario/Create", "/Scenario/Create", name=rule, sensorId=sensor_id, op=">",
                     threshold="20", deviceId=lamp_id, commandType="On")
 assert rule in page
 for value in ["20", "21"]:
     owner.submit("/Sensor", "/Sensor/SimulateReading", sensorId=sensor_id, value=value)
-    is_on = "⏻ Включено" in owner.fetch("/Devices")
+    is_on = "<strong>Питание:</strong> Включено" in owner.fetch("/Devices")
     assert is_on == (value == "21")
 assert rule in owner.fetch("/Notification") and rule not in other.fetch("/Notification")
-assert "ScenarioEngine" in owner.fetch("/Event")
+journal = owner.fetch("/Event")
+assert "Автоматизация" in journal and f"«{sensor_name}» — 21 C" in journal
 print("Проверка пройдена. Доступ владельцев и гостя, отзыв разрешений, переключение устройства, порог датчика, журнал и уведомления работают.")

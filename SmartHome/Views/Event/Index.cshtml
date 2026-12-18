@@ -1,27 +1,75 @@
 @model IEnumerable<SmartHome.Domain.Entities.EventLog>
+@using SmartHome.Domain.Enums
 @{
     ViewData["Title"] = "Журнал событий";
+    var actorNames = ViewBag.ActorNames as Dictionary<int, string> ?? new Dictionary<int, string>();
+    var sourceNames = new Dictionary<string, string>
+    {
+        ["ScenarioEngine"] = "Автоматизация",
+        ["ScenarioController"] = "Сценарии",
+        ["DevicesController"] = "Устройства",
+        ["SensorController"] = "Датчики",
+        ["RoomController"] = "Помещения",
+        ["GuestPermissionController"] = "Гостевой доступ",
+        ["AccountController"] = "Учётные записи"
+    };
 }
-<h1>Журнал событий</h1>
-<form asp-action="Index" method="get" class="d-flex align-items-end gap-2 mb-3">
+<h1 class="mt-4 mb-3">Журнал событий</h1>
+<form asp-action="Index" method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
     <label>С (UTC)<input type="date" name="from" value="@ViewBag.From" class="form-control" /></label>
     <label>По (UTC)<input type="date" name="to" value="@ViewBag.To" class="form-control" /></label>
     <button class="btn btn-primary">Показать</button>
+    <a asp-action="Index" class="btn btn-outline-secondary">Сбросить</a>
 </form>
 <div asp-validation-summary="All" class="text-danger"></div>
 @if (!Model.Any())
 {
-    <p>За этот период событий нет.</p>
+    <p class="text-muted">За этот период событий нет.</p>
 }
 else
 {
-    <table class="table">
-        <thead><tr><th>Время (UTC)</th><th>Источник</th><th>Событие</th></tr></thead>
-        <tbody>
-        @foreach (var item in Model)
-        {
-            <tr><td>@item.Timestamp.ToString("dd.MM.yyyy HH:mm:ss")</td><td>@item.Source</td><td>@item.Description</td></tr>
-        }
-        </tbody>
-    </table>
+    <p class="text-muted mb-2">Записей: @Model.Count()</p>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr><th>Время (UTC)</th><th>Раздел</th><th>Тип</th><th>Инициатор</th><th>Событие</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var entry in Model)
+            {
+                var level = entry.EventType switch
+                {
+                    EventType.Warning => "Предупреждение",
+                    EventType.Error => "Ошибка",
+                    EventType.Alert when entry.Source == "ScenarioEngine" => "Сценарий",
+                    EventType.Alert => "Оповещение",
+                    _ => "Информация"
+                };
+                var description = entry.Description;
+                if (entry.Source == "ScenarioEngine")
+                {
+                    foreach (var (suffix, localized) in new[] {
+                        (" переведено в On", " включено"),
+                        (" переведено в Off", " выключено"),
+                        (" переведено в Toggle", " переключено")
+                    })
+                    {
+                        if (description.EndsWith(suffix, StringComparison.Ordinal))
+                        {
+                            description = description[..^suffix.Length] + localized;
+                            break;
+                        }
+                    }
+                }
+                <tr>
+                    <td class="text-nowrap">@entry.Timestamp.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                    <td>@sourceNames.GetValueOrDefault(entry.Source, "Система")</td>
+                    <td><span class="badge bg-light text-dark border">@level</span></td>
+                    <td>@(entry.UserId is int actorId ? actorNames.GetValueOrDefault(actorId, "—") : "—")</td>
+                    <td>@description</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
 }
